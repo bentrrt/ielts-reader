@@ -1,0 +1,268 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model admins {
+  admin_id      String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  email         String      @unique
+  password_hash String
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  deleted_at    DateTime?   @db.Timestamptz(6)
+  passages      passages[]
+  questions     questions[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model attempt_blocks {
+  attempt_block_id    String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attempt_id          String              @db.Uuid
+  block_id            String              @db.Uuid
+  cycle_count         Int                 @default(0)
+  elapsed_seconds     Int                 @default(0)
+  level_1_unlocked_at DateTime?           @db.Timestamptz(6)
+  cleared_at          DateTime?           @db.Timestamptz(6)
+  attempts            attempts            @relation(fields: [attempt_id], references: [attempt_id], onUpdate: NoAction)
+  question_blocks     question_blocks     @relation(fields: [block_id], references: [block_id], onUpdate: NoAction)
+  cycle_submissions   cycle_submissions[]
+  hint_events         hint_events[]
+
+  @@unique([attempt_id, block_id])
+  @@index([attempt_id], map: "idx_attempt_blocks_attempt_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model attempt_passages {
+  attempt_id    String   @db.Uuid
+  passage_id    String   @db.Uuid
+  passage_order Int
+  attempts      attempts @relation(fields: [attempt_id], references: [attempt_id], onUpdate: NoAction)
+  passages      passages @relation(fields: [passage_id], references: [passage_id], onUpdate: NoAction)
+
+  @@id([attempt_id, passage_id])
+  @@unique([attempt_id, passage_order])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model attempts {
+  attempt_id           String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  student_id           String                @db.Uuid
+  started_at           DateTime              @default(now()) @db.Timestamptz(6)
+  submitted_at         DateTime?             @db.Timestamptz(6)
+  status               attempt_status        @default(in_progress)
+  attempt_blocks       attempt_blocks[]
+  attempt_passages     attempt_passages[]
+  students             students              @relation(fields: [student_id], references: [student_id], onUpdate: NoAction)
+  diagnostic_snapshots diagnostic_snapshots?
+
+  @@index([student_id], map: "idx_attempts_student_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model cycle_submissions {
+  cycle_submission_id String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attempt_block_id    String              @db.Uuid
+  cycle_number        Int
+  elapsed_seconds     Int
+  submitted_at        DateTime            @default(now()) @db.Timestamptz(6)
+  attempt_blocks      attempt_blocks      @relation(fields: [attempt_block_id], references: [attempt_block_id], onUpdate: NoAction)
+  question_attempts   question_attempts[]
+
+  @@unique([attempt_block_id, cycle_number])
+  @@index([attempt_block_id], map: "idx_cycle_submissions_attempt_block_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model diagnostic_metrics {
+  diagnostic_metric_id   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  diagnostic_snapshot_id String               @db.Uuid
+  question_type_id       String               @db.Uuid
+  accuracy               Decimal              @db.Decimal(5, 4)
+  level_1_dependency     Decimal              @db.Decimal(5, 4)
+  level_2_dependency     Decimal              @db.Decimal(5, 4)
+  diagnostic_snapshots   diagnostic_snapshots @relation(fields: [diagnostic_snapshot_id], references: [diagnostic_snapshot_id], onUpdate: NoAction)
+  question_types         question_types       @relation(fields: [question_type_id], references: [question_type_id], onUpdate: NoAction)
+
+  @@unique([diagnostic_snapshot_id, question_type_id])
+}
+
+model diagnostic_snapshots {
+  diagnostic_snapshot_id String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attempt_id             String               @unique @db.Uuid
+  student_id             String               @db.Uuid
+  generated_at           DateTime             @default(now()) @db.Timestamptz(6)
+  diagnostic_metrics     diagnostic_metrics[]
+  attempts               attempts             @relation(fields: [attempt_id], references: [attempt_id], onUpdate: NoAction)
+  students               students             @relation(fields: [student_id], references: [student_id], onUpdate: NoAction)
+
+  @@index([student_id], map: "idx_diagnostic_snapshots_student_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model hint_events {
+  hint_event_id    String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  attempt_block_id String         @db.Uuid
+  question_id      String?        @db.Uuid
+  level            hint_level
+  status           hint_status
+  requested_at     DateTime       @default(now()) @db.Timestamptz(6)
+  shown_at         DateTime?      @db.Timestamptz(6)
+  attempt_blocks   attempt_blocks @relation(fields: [attempt_block_id], references: [attempt_block_id], onUpdate: NoAction)
+  questions        questions?     @relation(fields: [question_id], references: [question_id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([attempt_block_id], map: "idx_hint_events_attempt_block_id")
+  @@index([question_id], map: "idx_hint_events_question_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model paragraphs {
+  paragraph_id      String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  passage_id        String              @db.Uuid
+  paragraph_number  Int
+  content           String
+  passages          passages            @relation(fields: [passage_id], references: [passage_id], onUpdate: NoAction)
+  question_evidence question_evidence[]
+
+  @@unique([passage_id, paragraph_number])
+  @@index([passage_id], map: "idx_paragraphs_passage_id")
+}
+
+model passages {
+  passage_id          String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  created_by_admin_id String             @db.Uuid
+  title               String
+  source              String?
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime           @default(now()) @db.Timestamptz(6)
+  deleted_at          DateTime?          @db.Timestamptz(6)
+  attempt_passages    attempt_passages[]
+  paragraphs          paragraphs[]
+  admins              admins             @relation(fields: [created_by_admin_id], references: [admin_id], onUpdate: NoAction)
+  question_blocks     question_blocks[]
+
+  @@index([passage_id], map: "idx_passages_active", where: raw("(deleted_at IS NULL)"))
+}
+
+model question_acceptable_answers {
+  acceptable_answer_id String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  question_id          String    @db.Uuid
+  acceptable_text      String    @db.Text
+  questions            questions @relation(fields: [question_id], references: [question_id], onUpdate: NoAction)
+
+  @@unique([question_id, acceptable_text])
+}
+
+model question_attempts {
+  question_attempt_id String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cycle_submission_id String            @db.Uuid
+  question_id         String            @db.Uuid
+  submitted_answer    String
+  is_correct          Boolean
+  answered_at         DateTime          @default(now()) @db.Timestamptz(6)
+  cycle_submissions   cycle_submissions @relation(fields: [cycle_submission_id], references: [cycle_submission_id], onUpdate: NoAction)
+  questions           questions         @relation(fields: [question_id], references: [question_id], onUpdate: NoAction)
+
+  @@unique([cycle_submission_id, question_id])
+  @@index([question_id], map: "idx_question_attempts_question_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model question_blocks {
+  block_id         String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  passage_id       String             @db.Uuid
+  question_type_id String             @db.Uuid
+  block_order      Int
+  answer_format    answer_format_type @default(one_word)
+  attempt_blocks   attempt_blocks[]
+  passages         passages           @relation(fields: [passage_id], references: [passage_id], onUpdate: NoAction)
+  question_types   question_types     @relation(fields: [question_type_id], references: [question_type_id], onUpdate: NoAction)
+  questions        questions[]
+
+  @@unique([passage_id, block_order])
+  @@unique([passage_id, question_type_id, block_order])
+  @@index([passage_id], map: "idx_question_blocks_passage_id")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model question_evidence {
+  question_id   String     @db.Uuid
+  paragraph_id  String     @db.Uuid
+  evidence_type String     @default("supporting")
+  paragraphs    paragraphs @relation(fields: [paragraph_id], references: [paragraph_id], onUpdate: NoAction)
+  questions     questions  @relation(fields: [question_id], references: [question_id], onUpdate: NoAction)
+
+  @@id([question_id, paragraph_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model question_types {
+  question_type_id   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name               String               @unique
+  search_category    String
+  diagnostic_metrics diagnostic_metrics[]
+  question_blocks    question_blocks[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model questions {
+  question_id                 String                        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  block_id                    String                        @db.Uuid
+  created_by_admin_id         String                        @db.Uuid
+  question_text               String
+  correct_answer              String                        @db.Text
+  question_order              Int
+  created_at                  DateTime                      @default(now()) @db.Timestamptz(6)
+  updated_at                  DateTime                      @default(now()) @db.Timestamptz(6)
+  deleted_at                  DateTime?                     @db.Timestamptz(6)
+  hint_events                 hint_events[]
+  question_acceptable_answers question_acceptable_answers[]
+  question_attempts           question_attempts[]
+  question_evidence           question_evidence[]
+  question_blocks             question_blocks               @relation(fields: [block_id], references: [block_id], onUpdate: NoAction)
+  admins                      admins                        @relation(fields: [created_by_admin_id], references: [admin_id], onUpdate: NoAction)
+
+  @@unique([block_id, question_order])
+  @@index([question_id], map: "idx_questions_active", where: raw("(deleted_at IS NULL)"))
+  @@index([block_id], map: "idx_questions_block_id")
+}
+
+model students {
+  student_id           String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String
+  email                String                 @unique
+  password_hash        String
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  deleted_at           DateTime?              @db.Timestamptz(6)
+  attempts             attempts[]
+  diagnostic_snapshots diagnostic_snapshots[]
+}
+
+enum answer_format_type {
+  one_word
+  two_words_max
+  three_words_max
+  letter_choice
+  true_false_ng
+}
+
+enum attempt_status {
+  in_progress
+  submitted
+}
+
+enum hint_level {
+  level_1
+  level_2
+}
+
+enum hint_status {
+  shown
+  blocked
+  error
+}
