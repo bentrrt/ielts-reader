@@ -2,8 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import type { Express, Request, Response, NextFunction } from 'express';
 import { db } from './config/db';
-import passagesRouter from './routes/passage.route';   // adjust path to match your actual file location
-
+import passagesRouter from './routes/passage.route';  
+import authRouter from './routes/auth.routes'
 const app:Express = express();
 const PORT = process.env.PORT || 3000;
 
@@ -23,6 +23,7 @@ app.get('/health', async (_req: Request, res: Response, next: NextFunction) => {
 });
 
 // Mount feature routes BEFORE the error handler
+app.use('/api/auth', authRouter);
 app.use('/api/passages', passagesRouter);
 
 // Error-handling middleware must be LAST — after all routes

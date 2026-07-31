@@ -1,14 +1,14 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { db } from '../config/db';
-
+import { requireAuth, requireRole } from '../middleware/auth.middleware';
 const router = Router();
 
 /**
  * GET /api/passages/:id
  * Fetches a passage by passage_id along with its paragraphs, question blocks, and nested questions.
  */
-router.get('/:id', async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+router.get('/:id',requireAuth, requireRole('admin') ,async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
 
@@ -42,6 +42,7 @@ router.get('/:id', async (req: Request<{ id: string }>, res: Response, next: Nex
       data: passage,
     });
   } catch (error) {
+    console.error('ERROR in GET /:id:')
     next(error);
   }
 });
