@@ -97,9 +97,6 @@ router.post(
         return res.status(400).json({ error: 'ValidationError', message: 'elapsed_seconds must be a non-negative number.' });
       }
 
-      const attemptBlock = await db.attempt_blocks.findUnique({
-        where: { attempt_block_id: undefined }, // placeholder, replaced below
-      }).catch(() => null);
 
       const block = await db.attempt_blocks.findFirst({
         where: { attempt_id: attemptId, block_id: blockId },

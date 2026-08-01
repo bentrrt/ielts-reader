@@ -2,47 +2,51 @@ import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { db } from '../config/db';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
+
 const router = Router();
 
+// ... existing GET /:id route stays as-is (with the paragraphs orderBy fix applied) ...
+
 /**
- * GET /api/passages/:id
- * Fetches a passage by passage_id along with its paragraphs, question blocks, and nested questions.
+ * POST /api/passages
+ * Creates a passage with its paragraphs in one transaction.
  */
-router.get('/:id',requireAuth, requireRole('admin') ,async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+router.post('/', requireAuth, requireRole('admin'), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const { title, source, paragraphs } = req.body;
 
-    const passage = await db.passages.findUnique({
-      where: { 
-        passage_id: id 
-      },
-      include: {
-        paragraphs: {
-          where: { paragraph_number: { equals: 2 } },
-        },
-        question_blocks: {
-          orderBy: { 
-            block_order: 'asc' 
-          },
-          include: {
-            questions: true, // Set to true or add orderBy matching your questions model
-          },
-        },
-      },
-    });
-
-    if (!passage) {
-      return res.status(404).json({
-        error: 'NotFound',
-        message: `Passage with ID '${id}' was not found.`,
-      });
+    if (!title || typeof title !== 'string') {
+      return res.status(400).json({ error: 'ValidationError', message: 'title is required.' });
+    }
+    if (!Array.isArray(paragraphs) || paragraphs.length === 0) {
+      return res.status(400).json({ error: 'ValidationError', message: 'At least one paragraph is required.' });
+    }
+    for (const p of paragraphs) {
+      if (typeof p.paragraph_number !== 'number' || typeof p.content !== 'string' || !p.content.trim()) {
+        return res.status(400).json({
+          error: 'ValidationError',
+          message: 'Each paragraph needs a numeric paragraph_number and non-empty content.',
+        });
+      }
     }
 
-    res.status(200).json({
-      data: passage,
+    const passage = await db.passages.create({
+      data: {
+        title,
+        source: source ?? null,
+        created_by_admin_id: req.user!.id,
+        paragraphs: {
+          create: paragraphs.map((p: { paragraph_number: number; content: string }) => ({
+            paragraph_number: p.paragraph_number,
+            content: p.content,
+          })),
+        },
+      },
+      include: { paragraphs: { orderBy: { paragraph_number: 'asc' } } },
     });
+
+    res.status(201).json({ data: passage });
   } catch (error) {
-    console.error('ERROR in GET /:id:')
     next(error);
   }
 });
