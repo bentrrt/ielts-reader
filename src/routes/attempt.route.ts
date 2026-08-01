@@ -3,6 +3,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { db } from '../config/db';
 import { requireAuth, requireRole } from '../middleware/auth.middleware';
 import { isAnswerCorrect } from '../lib/answer-matching';
+import { checkLevel1Threshold, checkLevel2Threshold } from '../lib/gate-check';
 
 const router = Router();
 
@@ -63,7 +64,6 @@ router.get('/:id', requireAuth, async (req: Request<{ id: string }>, res: Respon
             question_order: q.question_order,
             question_text: q.question_text,
             correct_answer: q.correct_answer,
-            answer_format: q.answer_format,
             resolved: resolvedIds.includes(q.question_id),
             question_evidence: q.question_evidence,
             question_acceptable_answers: q.question_acceptable_answers,
@@ -79,7 +79,6 @@ router.get('/:id', requireAuth, async (req: Request<{ id: string }>, res: Respon
         attempt_id: attempt.attempt_id,
         status: attempt.status,
         student_id: attempt.student_id,
-        created_at: attempt.created_at,
         passages: attempt.attempt_passages.map((ap) => ({
           passage_id: ap.passage_id,
           passage_order: ap.passage_order,
@@ -267,7 +266,20 @@ router.post(
         return { cycle, feedback, updated, allResolved };
       });
 
-      // Gate-check hooks (UC3/UC4) plug in here in Phase C — stubbed for now.
+      // Gate checks — Phase C
+      const l1Unlocked = checkLevel1Threshold(result.updated);
+      const resolvedAfterCycle = new Set([
+        ...resolvedIds,
+        ...result.feedback.filter((f) => f.is_correct).map((f) => f.question_id),
+      ]);
+      const level2Hints = block.question_blocks.questions.map((q) => ({
+        question_id: q.question_id,
+        unlocked: checkLevel2Threshold(result.updated, {
+          question_id: q.question_id,
+          resolved: resolvedAfterCycle.has(q.question_id),
+        }),
+      }));
+
       res.status(200).json({
         data: {
           cycle_number: result.cycle.cycle_number,
@@ -275,8 +287,8 @@ router.post(
           block_cleared: result.allResolved,
           cycle_count: result.updated.cycle_count,
           elapsed_seconds: result.updated.elapsed_seconds,
-          level_1_hint: { unlocked: false }, // placeholder until Phase C
-          level_2_hints: [],                  // placeholder until Phase C
+          level_1_hint: { unlocked: l1Unlocked },
+          level_2_hints: level2Hints,
         },
       });
     } catch (error) {

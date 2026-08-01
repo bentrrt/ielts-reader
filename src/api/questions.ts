@@ -33,10 +33,23 @@ export async function createQuestion(
     answer_format?: string;
   },
 ): Promise<CreatedQuestion> {
-  const res = await api<{ data: CreatedQuestion }>('/api/questions', {
-    token,
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+  const res = await api<{ data: CreatedQuestion }>('/api/questions', { token, method: 'POST', body: JSON.stringify(data) });
   return res.data;
+}
+
+export async function updateQuestion(
+  token: string,
+  id: string,
+  data: {
+    question_text: string;
+    correct_answer: string;
+    acceptable_answers?: string[];
+    evidence_paragraph_ids?: string[];
+  },
+): Promise<void> {
+  await api(`/api/questions/${id}`, { token, method: 'PUT', body: JSON.stringify(data) });
+}
+
+export async function deleteQuestion(token: string, id: string): Promise<void> {
+  await api(`/api/questions/${id}`, { token, method: 'DELETE' });
 }

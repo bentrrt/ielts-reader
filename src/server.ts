@@ -7,6 +7,7 @@ import authRouter from './routes/auth.routes'
 import questionTypesRouter from './routes/question-type.route';
 import questionsRouter from './routes/question.route';
 import attemptsRouter from './routes/attempt.route';
+import hintsRouter from './routes/hint.route';
 const app:Express = express();
 const PORT = process.env.PORT || 3000;
 
@@ -31,6 +32,7 @@ app.use('/api/passages', passagesRouter);
 app.use('/api/question-types', questionTypesRouter);
 app.use('/api/questions', questionsRouter);
 app.use('/api/attempts', attemptsRouter);
+app.use('/', hintsRouter);
 
 // Error-handling middleware must be LAST — after all routes
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

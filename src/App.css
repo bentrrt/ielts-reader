@@ -307,6 +307,7 @@ button.link.warn { color: var(--warn); }
   font-size: 14.5px;
   color: var(--ink);
   line-height: 1.5;
+  white-space: pre-wrap;
 }
 .q-block__chevron { color: var(--ink-muted); flex-shrink: 0; display: flex; }
 .q-block__body { padding: 14px 18px; border-top: 1px solid var(--border); }
@@ -323,4 +324,83 @@ button.link.warn { color: var(--warn); }
   align-items: center;
   justify-content: space-between;
   padding: 6px 0 8px;
+}
+
+/* ── Hint Banner (L1) ────────────────────────────────────────────────────── */
+.hint-banner {
+  background: var(--gold-lt);
+  border: 1px solid var(--gold);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.hint-banner__toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: transparent;
+  border: none !important;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.hint-banner__toggle:hover { background: rgba(201, 168, 76, 0.1); }
+
+.hint-banner__body {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--gold);
+  animation: fadeIn 0.4s ease;
+}
+
+.hint-banner__body p {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.6;
+}
+
+/* ── L2 Hint Button ──────────────────────────────────────────────────────── */
+.hint-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--gold-lt);
+  border: 1px solid var(--gold) !important;
+  color: var(--ink);
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-family: var(--font-body);
+  transition: background 0.15s;
+}
+
+.hint-btn:hover:not(:disabled) {
+  background: var(--gold);
+  color: #fff;
+}
+
+/* ── Paragraph Highlight ─────────────────────────────────────────────────── */
+mark.para-highlight {
+  background: var(--gold-lt);
+  color: var(--ink);
+  padding: 2px 0;
+  border-radius: 2px;
+  animation: highlightFade 0.6s ease;
+}
+
+@keyframes highlightFade {
+  from { background: var(--gold); }
+  to   { background: var(--gold-lt); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }

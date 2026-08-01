@@ -43,6 +43,7 @@ router.get('/:id', requireAuth, async (req: Request<{ id: string }>, res: Respon
           include: {
             question_types: { select: { name: true, search_category: true } },
             questions: {
+              where: { deleted_at: null },
               orderBy: { question_order: 'asc' },
               include: {
                 question_evidence: { include: { paragraphs: { select: { paragraph_id: true, paragraph_number: true } } } },
@@ -102,6 +103,62 @@ router.post('/', requireAuth, requireRole('admin'), async (req: Request, res: Re
     });
 
     res.status(201).json({ data: passage });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PUT /api/passages/:id
+ * Update passage title and source. Admin only.
+ */
+router.put('/:id', requireAuth, requireRole('admin'), async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const { title, source, paragraphs } = req.body;
+    if (!title || typeof title !== 'string') {
+      return res.status(400).json({ error: 'ValidationError', message: 'title is required.' });
+    }
+
+    const passage = await db.$transaction(async (tx) => {
+      const updated = await tx.passages.update({
+        where: { passage_id: req.params.id, deleted_at: null },
+        data: { title: title.trim(), source: source?.trim() ?? null },
+      });
+
+      if (Array.isArray(paragraphs) && paragraphs.length > 0) {
+        await tx.paragraphs.deleteMany({ where: { passage_id: req.params.id } });
+        await tx.paragraphs.createMany({
+          data: paragraphs.map((p: { paragraph_number: number; content: string }) => ({
+            passage_id: req.params.id,
+            paragraph_number: p.paragraph_number,
+            content: p.content,
+          })),
+        });
+      }
+
+      return tx.passages.findUnique({
+        where: { passage_id: req.params.id },
+        include: { paragraphs: { orderBy: { paragraph_number: 'asc' } } },
+      });
+    });
+
+    res.status(200).json({ data: passage });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * DELETE /api/passages/:id
+ * Soft-delete a passage. Admin only.
+ */
+router.delete('/:id', requireAuth, requireRole('admin'), async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    await db.passages.update({
+      where: { passage_id: req.params.id, deleted_at: null },
+      data: { deleted_at: new Date() },
+    });
+    res.status(200).json({ data: { deleted: true } });
   } catch (error) {
     next(error);
   }

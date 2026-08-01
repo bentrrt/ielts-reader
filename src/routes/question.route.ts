@@ -112,4 +112,73 @@ router.post('/', requireAuth, requireRole('admin'), async (req: Request, res: Re
   }
 });
 
+/**
+ * PUT /api/questions/:id
+ * Update question text, correct answer, acceptable answers, and evidence paragraphs. Admin only.
+ */
+router.put('/:id', requireAuth, requireRole('admin'), async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const { question_text, correct_answer, acceptable_answers, evidence_paragraph_ids } = req.body;
+
+    if (!question_text || !correct_answer) {
+      return res.status(400).json({ error: 'ValidationError', message: 'question_text and correct_answer are required.' });
+    }
+
+    const updated = await db.$transaction(async (tx) => {
+      const question = await tx.questions.update({
+        where: { question_id: req.params.id, deleted_at: null },
+        data: {
+          question_text: question_text.trim(),
+          correct_answer: correct_answer.trim(),
+        },
+      });
+
+      if (Array.isArray(acceptable_answers)) {
+        await tx.question_acceptable_answers.deleteMany({ where: { question_id: req.params.id } });
+        if (acceptable_answers.length > 0) {
+          await tx.question_acceptable_answers.createMany({
+            data: acceptable_answers.map((text: string) => ({ question_id: req.params.id, acceptable_text: text })),
+          });
+        }
+      }
+
+      if (Array.isArray(evidence_paragraph_ids) && evidence_paragraph_ids.length > 0) {
+        await tx.question_evidence.deleteMany({ where: { question_id: req.params.id } });
+        await tx.question_evidence.createMany({
+          data: evidence_paragraph_ids.map((paragraph_id: string) => ({ question_id: req.params.id, paragraph_id })),
+        });
+      }
+
+      return tx.questions.findUnique({
+        where: { question_id: req.params.id },
+        include: {
+          question_evidence: { include: { paragraphs: true } },
+          question_acceptable_answers: true,
+          question_blocks: true,
+        },
+      });
+    });
+
+    res.status(200).json({ data: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * DELETE /api/questions/:id
+ * Soft-delete a question. Admin only.
+ */
+router.delete('/:id', requireAuth, requireRole('admin'), async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    await db.questions.update({
+      where: { question_id: req.params.id, deleted_at: null },
+      data: { deleted_at: new Date() },
+    });
+    res.status(200).json({ data: { deleted: true } });
+  } catch (error) {
+    next(error);
+  }
+});
+
 export default router;
