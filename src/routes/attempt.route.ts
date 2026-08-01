@@ -7,6 +7,94 @@ import { isAnswerCorrect } from '../lib/answer-matching';
 const router = Router();
 
 /**
+ * GET /api/attempts/:id
+ * Returns full attempt state: passages, blocks with cycle counts, gating state, resolved questions.
+ */
+router.get('/:id', requireAuth, async (req: Request<{ id: string }>, res: Response, next: NextFunction) => {
+  try {
+    const attempt = await db.attempts.findUnique({
+      where: { attempt_id: req.params.id },
+      include: {
+        attempt_passages: { orderBy: { passage_order: 'asc' }, include: { passages: { select: { title: true, source: true } } } },
+        attempt_blocks: {
+          orderBy: { block_id: 'asc' },
+          include: {
+            question_blocks: {
+              include: {
+                question_types: { select: { name: true, search_category: true } },
+                questions: {
+                  orderBy: { question_order: 'asc' },
+                  include: {
+                    question_evidence: { include: { paragraphs: { select: { paragraph_id: true, paragraph_number: true } } } },
+                    question_acceptable_answers: { select: { acceptable_text: true } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!attempt) return res.status(404).json({ error: 'NotFound', message: 'Attempt not found.' });
+    if (attempt.student_id !== req.user!.id && req.user!.role !== 'admin') {
+      return res.status(403).json({ error: 'Forbidden', message: 'This attempt does not belong to you.' });
+    }
+
+    // Resolve which questions are already correct per block
+    const blocksWithState = await Promise.all(
+      attempt.attempt_blocks.map(async (ab) => {
+        const resolvedIds = (
+          await db.question_attempts.findMany({
+            where: { is_correct: true, cycle_submissions: { attempt_block_id: ab.attempt_block_id } },
+            select: { question_id: true },
+          })
+        ).map((q) => q.question_id);
+
+        return {
+          attempt_block_id: ab.attempt_block_id,
+          block_id: ab.block_id,
+          cycle_count: ab.cycle_count,
+          elapsed_seconds: ab.elapsed_seconds,
+          cleared_at: ab.cleared_at,
+          question_type: ab.question_blocks.question_types,
+          questions: ab.question_blocks.questions.map((q) => ({
+            question_id: q.question_id,
+            question_order: q.question_order,
+            question_text: q.question_text,
+            correct_answer: q.correct_answer,
+            answer_format: q.answer_format,
+            resolved: resolvedIds.includes(q.question_id),
+            question_evidence: q.question_evidence,
+            question_acceptable_answers: q.question_acceptable_answers,
+          })),
+          level_1_hint: { unlocked: false },
+          level_2_hints: [] as { question_id: string; unlocked: boolean }[],
+        };
+      })
+    );
+
+    res.status(200).json({
+      data: {
+        attempt_id: attempt.attempt_id,
+        status: attempt.status,
+        student_id: attempt.student_id,
+        created_at: attempt.created_at,
+        passages: attempt.attempt_passages.map((ap) => ({
+          passage_id: ap.passage_id,
+          passage_order: ap.passage_order,
+          title: ap.passages.title,
+          source: ap.passages.source,
+        })),
+        blocks: blocksWithState,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
  * POST /api/attempts
  * UC1: Select Passage(s). Initialises attempt, attempt_passages, and a zero-state
  * attempt_block for every question_block in the selected passage(s).
